@@ -31,7 +31,6 @@ class CompareService:
             diff = round(item_a.overall_satisfaction.score - item_b.overall_satisfaction.score, 2)
             if abs(diff) >= 0.2:
                 higher = item_a.model_name if diff > 0 else item_b.model_name
-                lower = item_b.model_name if diff > 0 else item_a.model_name
                 takeaways.append(f"{higher} leads in overall owner satisfaction ({max(item_a.overall_satisfaction.score, item_b.overall_satisfaction.score):.1f}/5.0 vs {min(item_a.overall_satisfaction.score, item_b.overall_satisfaction.score):.1f}/5.0).")
 
         if item_a.battery_satisfaction.score and item_b.battery_satisfaction.score:

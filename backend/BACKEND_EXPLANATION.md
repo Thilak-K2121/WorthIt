@@ -335,19 +335,21 @@ This is the **business logic layer** (the "brains"). When an API endpoint receiv
 
 ### 📄 `app/services/discovery_service.py`
 * **What is it?**  
-  Orchestrates the automated web discovery process.
+  The read side of discovery: run history for the admin console. Runs themselves are executed by `app/pipeline/etl.py`.
 * **Key Functions:**
-  1. `run_discovery(db, query_topic, max_results, force_mock)`:
-     * **What it does:**
-       1. Creates a new `ProductDiscoveryRun` log in the database.
-       2. Calls Tavily to search the web for smartphone launch news.
-       3. Feeds each web snippet into Google Gemini AI to extract structured phone specs.
-       4. Checks with `DeduplicationService` if the phone already exists.
-       5. If new: adds the phone, variants, and source link to the catalog.
-       6. If existing: links the new web source to the existing phone.
-       7. Returns the completed run summary.
-  2. `list_runs(db, skip, limit)`: Returns previous discovery run logs.
-  3. `get_run(db, run_id)`: Returns details of a single discovery run.
+  1. `list_runs(db, skip, limit)`: Returns previous discovery run logs.
+  2. `get_run(db, run_id)`: Returns details of a single discovery run.
+
+---
+
+### 📁 `app/pipeline/` (Discovery ETL)
+* **What is it?**  
+  The automated discovery pipeline, split into Extract, Transform and Load stages.
+* **Files:**
+  1. `extract.py`: Calls Tavily and stages every result in the `raw_discovery_items` table. URLs the catalog already cites are marked `SKIPPED`, so they are never sent to Gemini again.
+  2. `transform.py`: Sends staged results to Gemini in **batches of 8, with up to 3 batches running in parallel**, instead of one request per result. Valid specs are marked `TRANSFORMED`.
+  3. `load.py`: For each spec, attaches the source to an existing phone (duplicate) or creates the phone with `ProductService.add_product`. Each item commits on its own, so one bad record cannot undo the others.
+  4. `etl.py`: `run_etl(db, query_topic, max_results)` creates the `ProductDiscoveryRun`, runs the three stages, logs each stage's time, and marks the run `COMPLETED` or `FAILED`.
 
 ---
 
@@ -377,7 +379,8 @@ These files handle communication with external third-party AI APIs (Google Gemin
 * **Classes:**
   * `DiscoverySearchResult`: Simple container for `url`, `title`, `snippet`, and `raw_data`.
   * `DiscoveryProvider` (Interface): Requires `search_smartphone_launches(query, max_results)`.
-  * `ExtractorProvider` (Interface): Requires `extract_smartphone_specs(source_text, source_url, source_title)`.
+  * `ExtractorProvider` (Interface): Requires `extract_batch(results)`, which returns one spec (or `None`) per result.
+  * `ProviderError`: Raised when a provider has no API key or cannot be reached.
 
 ---
 
@@ -385,7 +388,7 @@ These files handle communication with external third-party AI APIs (Google Gemin
 * **What is it?**  
   Uses the Tavily Search API to search top tech sites (GSMArena, The Verge, Gadgets360, AndroidCentral) for new phone announcements.
 * **Key Class:**
-  * `TavilyProvider`: Sends an HTTP POST request to Tavily's search API. If no API key is provided, it automatically falls back to `MockTavilyProvider`.
+  * `TavilyProvider`: Sends an HTTP POST request to Tavily's search API. Raises `ProviderError` if no API key is set or the request fails.
 
 ---
 
@@ -393,16 +396,7 @@ These files handle communication with external third-party AI APIs (Google Gemin
 * **What is it?**  
   Uses Google Gemini AI (`gemini-3.5-flash` / `gemini-3.5-flash-lite`) to read raw web search text and extract clean, strict JSON data (Brand, Model, RAM, Storage, Chipset, Launch Price).
 * **Key Class:**
-  * `GeminiExtractor`: Sends structured extraction prompts to Google's Generative Language API. It includes automatic model cascading (if one model hits rate limits, it tries the next) and cleans markdown ticks from the output.
-
----
-
-### 📄 `app/providers/mock_providers.py`
-* **What is it?**  
-  Simulated providers that return realistic smartphone data (e.g. *Nothing Phone (3)*, *Xiaomi 15 Ultra*, *Google Pixel 9a*, *Samsung Galaxy S25 FE*) without needing internet or real API keys.
-* **Classes:**
-  * `MockTavilyProvider`: Returns fake search results for testing.
-  * `MockGeminiExtractor`: Uses pattern matching to extract specs for testing.
+  * `GeminiExtractor`: Sends **many search results in one prompt** and gets back one JSON object per result, matched by index. If a model hits a rate limit, it tries the next one, retrying for up to 3 rounds with exponential backoff, then raises `ProviderError`.
 
 ---
 

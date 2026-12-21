@@ -5,10 +5,8 @@ from app.api.deps import get_db
 from app.core.cache import cache, cached_json_response, params_hash, invalidate_catalog_cache
 from app.schemas.product import (
     ProductCreate,
-    ProductUpdate,
     ProductDetailResponse,
-    ProductSummaryResponse,
-    ProductVariantResponse
+    ProductSummaryResponse
 )
 from app.schemas.common import PaginatedResponse
 from app.models.product import Product

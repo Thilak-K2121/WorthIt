@@ -172,7 +172,7 @@ Cache hits take **~1 ms** on the server. Product detail dropped from **67 ms →
 | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0, Uvicorn |
 | Database | PostgreSQL (Supabase); SQLite for zero-config local runs and tests |
 | Caching | In-process LRU + TTL cache; optional Redis |
-| AI / Data | Tavily Search API, Google Gemini API (with offline mock providers) |
+| AI / Data | Tavily Search API, Google Gemini API (batched ETL pipeline) |
 | Testing | Pytest, FastAPI TestClient, fakeredis |
 | DevOps | Docker, Docker Compose, Render (backend web service + static site) |
 
@@ -196,7 +196,7 @@ WorthIt/
 │   │   │   ├── experience_service.py   # owner reviews over time
 │   │   │   ├── ownership_service.py
 │   │   │   ├── suggestion_service.py
-│   │   │   ├── discovery_service.py    # Tavily + Gemini pipeline
+│   │   │   ├── discovery_service.py    # discovery run history (read side)
 │   │   │   └── deduplication_service.py
 │   │   ├── core/
 │   │   │   ├── config.py           # settings from environment
@@ -205,12 +205,13 @@ WorthIt/
 │   │   │   └── schema_cleanup.py   # drops retired columns on startup
 │   │   ├── models/                 # SQLAlchemy tables
 │   │   ├── schemas/                # Pydantic request/response models
-│   │   ├── providers/              # Tavily, Gemini, mock providers
+│   │   ├── pipeline/               # discovery ETL: extract.py, transform.py, load.py, etl.py
+│   │   ├── providers/              # Tavily search, Gemini batch extraction
 │   │   └── seed/                   # catalog & demo data
 │   ├── scripts/
 │   │   ├── benchmark_cache.py      # before/after cache latency benchmark
 │   │   └── drop_unused_columns.py  # preview/apply column cleanup
-│   ├── tests/                      # 43 pytest tests
+│   ├── tests/                      # pytest suite (fake providers, no API calls)
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
@@ -280,8 +281,8 @@ docker compose up --build
 | `DATABASE_URL` | yes (prod) | PostgreSQL URL. Any `postgres://` / `postgresql://` form works; defaults to local SQLite |
 | `ADMIN_API_KEY` | yes (prod) | Secret for admin actions (add/rename/delete, approve suggestions). Generate one: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `ENVIRONMENT` | — | `production` makes admin routes refuse requests when `ADMIN_API_KEY` is unset |
-| `TAVILY_API_KEY` | for discovery | Tavily web search; mock data is used if empty |
-| `GEMINI_API_KEY` | for discovery | Gemini extraction; mock data is used if empty |
+| `TAVILY_API_KEY` | for discovery | Tavily web search; discovery runs fail with a clear message if empty |
+| `GEMINI_API_KEY` | for discovery | Gemini extraction; discovery runs fail with a clear message if empty |
 | `CACHE_BACKEND` | — | `auto` (default), `memory`, `redis` or `off` |
 | `CACHE_TTL_SECONDS` | — | Cache entry lifetime, default `600` |
 | `CACHE_MAX_MB` | — | RAM budget for the memory cache, default `64` |

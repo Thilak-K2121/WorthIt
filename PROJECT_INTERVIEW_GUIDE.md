@@ -101,7 +101,6 @@ flowchart TD
         subgraph Providers["AI & Search Provider Abstraction Layer"]
             TavilyProv[Tavily Discovery Provider]
             GeminiProv[Gemini Extractor Provider]
-            MockProv[Deterministic Mock Providers for CI/CD]
         end
     end
 
@@ -137,7 +136,7 @@ The backend follows a **Clean Multi-Tiered Layered Architecture** with strict se
 2. **Domain Service Layer (`backend/app/services/`)**: Houses all business rules, statistical algorithms, bulk SQL optimizations, and provider orchestrations.
 3. **Data Access & ORM Layer (`backend/app/models/`)**: Declarative SQLAlchemy models with strict foreign keys, cascade deletes, and column constraints.
 4. **Schema & Transfer Layer (`backend/app/schemas/`)**: Pydantic v2 schemas defining input request bodies and output response DTOs.
-5. **Provider Layer (`backend/app/providers/`)**: Implementation of the **Provider Pattern** defining abstract base classes (`DiscoveryProvider`, `ExtractorProvider`) enabling runtime swapping between live external APIs and deterministic mocks.
+5. **Provider Layer (`backend/app/providers/`)**: Implementation of the **Provider Pattern** defining abstract base classes (`DiscoveryProvider`, `ExtractorProvider`) so the ETL pipeline (`backend/app/pipeline/`) can run against live APIs in production and in-memory fakes in tests.
 
 ### 2.2 Frontend Architecture
 The frontend is structured as a **Single Page Application (SPA)** with component modularity:
@@ -360,13 +359,13 @@ backend/
     │   ├── insights_service.py            # Scoring metrics & sample confidence (one phone)
     │   ├── compare_service.py             # Side-by-side comparison (two phones)
     │   ├── deduplication_service.py       # Brand alias & Jaccard token matching
-    │   ├── discovery_service.py           # Discovery orchestration & pipeline
+    │   ├── discovery_service.py           # Discovery run history
     │   └── suggestion_service.py          # Suggestion approvals & intake
     ├── providers/                         # AI & Web Search Provider Implementations
     │   ├── base.py                        # Abstract Discovery & Extractor Interfaces
     │   ├── tavily_provider.py             # Tavily AI Search integration
-    │   ├── gemini_provider.py             # Google Gemini Spec Extractor (multi-model)
-    │   └── mock_providers.py              # Zero-cost deterministic mock providers
+    │   └── gemini_provider.py             # Google Gemini batch spec extractor (multi-model)
+    ├── pipeline/                          # Discovery ETL: extract.py, transform.py, load.py, etl.py
     ├── api/
     │   ├── deps.py                        # Database session dependency injection
     │   └── v1/
@@ -408,10 +407,10 @@ backend/
 - **Key Function:** `find_existing_duplicate(db, brand, model_name)`: Checks exact normalized key matches (1.0 confidence) and token set overlap ($\ge 0.8$ threshold) to prevent duplicate device creation during web scraping.
 
 ### `backend/app/services/discovery_service.py`
-- **Responsibility:** Orchestrates automated AI web discovery. Queries Tavily Search for launch news, feeds unstructured articles into Gemini for schema extraction, applies deduplication, and persists new devices with `ProductSource` provenance.
+- **Responsibility:** Serves discovery run history. The run itself is the ETL pipeline in `backend/app/pipeline/`: Extract (Tavily → `raw_discovery_items` staging), Transform (batched, concurrent Gemini extraction + Pydantic validation), Load (deduplication + per-item transactional inserts with `ProductSource` provenance).
 
 ### `backend/app/providers/gemini_provider.py`
-- **Responsibility:** Connects to Google Gemini 3.5 Flash-Lite via REST API with a multi-model fallback cascade, inter-request pacing, and defensive JSON type unwrapping.
+- **Responsibility:** Connects to Google Gemini 3.5 Flash-Lite via REST API extracting many search results per request, with a multi-model fallback cascade and exponential-backoff retries.
 
 ---
 
@@ -611,8 +610,8 @@ ProductListPage Renders Matching ProductCards with Staggered Animations
 | `compare_products()` | `services/compare_service.py`| Service | Assembles side-by-side comparative matrices for 2+ devices. |
 | `register_ownership()` | `services/ownership_service.py` | Service | Registers verified device ownership and initial experience report. |
 | `find_existing_duplicate()`| `services/deduplication_service.py`| Service | Prevents duplicate phone entries via Token Jaccard matching. |
-| `run_discovery()` | `services/discovery_service.py` | Service | Orchestrates Tavily search, Gemini extraction, and catalog persistence. |
-| `extract_smartphone_specs()`| `providers/gemini_provider.py` | Provider | Converts unstructured news markdown into strict Pydantic JSON schemas. |
+| `run_etl()` | `pipeline/etl.py` | Pipeline | Runs Extract → Transform → Load and records the discovery run. |
+| `extract_batch()`| `providers/gemini_provider.py` | Provider | Converts a batch of unstructured articles into strict Pydantic specs in one request. |
 | `handleSearchSubmit()` | `pages/ProductListPage.jsx` | Frontend | Manages input buffering and executes search without losing keyboard focus. |
 | `handleClearAllFilters()`| `pages/ProductListPage.jsx` | Frontend | 1-click reset of all query parameters back to the 17-brand grid. |
 
@@ -626,7 +625,7 @@ ProductListPage Renders Matching ProductCards with Staggered Animations
 | `backend/app/core/database.py` | Database Engine | Configures SQLAlchemy connection pooling and PostgreSQL pooler normalization. |
 | `backend/app/services/product_service.py` | Domain Service | Contains optimized bulk SQL aggregation logic yielding ~1,500x speedup. |
 | `backend/app/services/insights_service.py`| Analytics Service| Encapsulates statistical confidence algorithms and comparative evaluation. |
-| `backend/app/services/discovery_service.py` | AI Service | Pipeline coordinating Tavily search, Gemini extraction, and deduplication. |
+| `backend/app/pipeline/etl.py` | AI Pipeline | Staged ETL coordinating Tavily search, batched Gemini extraction, and deduplicated loading. |
 | `frontend/src/pages/ProductListPage.jsx` | Frontend Page | 17-brand directory, buffered search bar, and device grid with stagger animations. |
 | `frontend/src/pages/ComparePage.jsx` | Frontend Page | Side-by-side longitudinal comparison matrix with visual score indicators. |
 | `frontend/src/services/api.js` | Frontend API | Centralized Axios/fetch client pointing to live Render cloud backend with error sanitization. |
@@ -718,7 +717,7 @@ Frontend SPA (React 18 + Vite + TailwindCSS + Stagger Animations)
     ↓ [Axios / Fetch REST JSON Client with Error Sanitization]
 Backend Router & Middleware (FastAPI + Pydantic v2 + Lifespan Seeder)
     ↓ [Service Layer: Bulk Aggregations, Confidence Tiers, Jaccard Deduplication]
-Provider Abstraction Layer (Tavily AI Search + Google Gemini 3.5 Flash-Lite + Mock Provider)
+Provider Abstraction Layer (Tavily AI Search + Google Gemini 3.5 Flash-Lite, batched ETL)
     ↓ [SQLAlchemy 2.0 Typed ORM with Connection Pooling & Scheme Normalization]
 Cloud PostgreSQL Database (Supabase Session Pooler on Port 5432 / 6543)
 ========================================================================================

@@ -10,14 +10,13 @@
 # milestones, and a sample-confidence tier (prevents unboxing bias).
 # ==============================================================================
 
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import func
 from statistics import median
 from app.models.product import Product, ProductVariant
 from app.models.ownership import Ownership
 from app.models.experience import ExperienceReport
-from app.models.issue import ReportedIssue, IssueCategory, RepairRecord
+from app.models.issue import ReportedIssue, RepairRecord
 from app.schemas.insights import (
     ProductInsightsResponse,
     SampleConfidence,

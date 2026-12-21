@@ -7,6 +7,7 @@ from app.schemas.discovery import (
     DiscoveryRunResponse,
     DiscoveryTriggerRequest
 )
+from app.pipeline.etl import run_etl
 from app.services.discovery_service import DiscoveryService
 
 router = APIRouter()
@@ -16,12 +17,11 @@ async def trigger_discovery_run(
     request: DiscoveryTriggerRequest,
     db: Session = Depends(get_db)
 ):
-    """Admin-only: runs the Tavily + Gemini pipeline (spends API quota)."""
-    run = await DiscoveryService.run_discovery(
-        db=db,
+    """Admin-only: runs the Tavily + Gemini ETL pipeline (spends API quota)."""
+    run = await run_etl(
+        db,
         query_topic=request.query_topic or "latest smartphone launch 2026",
         max_results=request.max_results,
-        force_mock=request.force_mock
     )
     # New products and source citations change catalog lists and product detail pages
     if run.new_products_created or run.duplicates_detected:

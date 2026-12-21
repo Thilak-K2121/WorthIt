@@ -126,9 +126,10 @@ When users submitted an ownership experience report:
 
 #### 💡 The Engineering Solution
 Implemented the **Provider Pattern** with strict interface contracts:
-- **`DiscoveryProvider` Interface:** Implemented by `TavilyProvider` (Live) and `MockTavilyProvider` (Deterministic Offline Mock).
-- **`ExtractorProvider` Interface:** Implemented by `GeminiExtractor` (Live) and `MockGeminiExtractor` (Deterministic Offline Mock).
-- **Graceful Fallback:** If `TAVILY_API_KEY` or `GEMINI_API_KEY` are not set in `.env` (or if external services fail), the application seamlessly falls back to the mock providers without crashing or degrading the user experience.
+- **`DiscoveryProvider` Interface:** Implemented by `TavilyProvider`.
+- **`ExtractorProvider` Interface:** Implemented by `GeminiExtractor` (batched: many results per request).
+- **Test fakes, not production mocks:** `tests/conftest.py` swaps in in-memory fake providers for every test, so the suite never spends API quota. In production a missing key or provider outage marks the discovery run `FAILED` with the reason, instead of quietly inserting made-up phones.
+- **Batched ETL:** Extraction used to make one Gemini request per search result plus a 2 s pause after each. It now sends batches of up to 8 results per request, with 3 requests running in parallel, so 5 results take 1 call.
 
 ---
 
@@ -379,7 +380,7 @@ In the 17-Brand Directory on the `/products` page, duplicate brand cards began a
 | **N+1 SQL Latency Explosion** | 300+ remote SQL queries per page request in loop | Replaced loop queries with 2 bulk `GROUP BY` aggregations + `joinedload` | Prevent N+1 queries by aggregating multi-model metrics in single batch queries (~1,500x speedup). |
 | **Keystroke Hijacking & Desync** | Direct `onChange` mutating URL search params without input buffering | Buffered search state locally with form submit handler & clean filter reset | Buffer user text input in component state before committing changes to route search params. |
 | **Brand Grid Duplication** | Naive string `Set` combining case-variant and static vs dynamic brand names | Canonical `normalizeBrandKey` with `Map<canonicalKey, displayName>` | Always canonicalize and normalize key representations before deduplicating dataset collections. |
-| **Zero-Cost Evaluability** | External dependencies required for tests | Provider Pattern with deterministic Mock Providers | Decouple core domain logic from third-party vendor APIs for reliable CI/CD. |
+| **Zero-Cost Evaluability** | External dependencies required for tests | Provider Pattern with in-memory test fakes | Decouple core domain logic from third-party vendor APIs for reliable CI/CD. |
 
 ---
 

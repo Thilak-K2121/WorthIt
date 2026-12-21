@@ -54,6 +54,25 @@
 
   <!-- ===================================================================== -->
   <section>
+    <h2>2026-12-21 · Discovery rebuilt as a batched ETL pipeline</h2>
+    <div class="meta"><span class="tag add">Added</span> <span class="tag fix">Fixed</span> <span class="tag rm">Removed</span></div>
+    <ul>
+      <li><strong>Problem:</strong> each discovery run was slow to reach the database. Every search result was its own Gemini request, made one after another, with a 2 s pause after each.</li>
+      <li><strong>ETL pipeline</strong> in <code>backend/app/pipeline/</code>: <code>extract.py</code> stages Tavily results in a new <code>raw_discovery_items</code> table,
+        <code>transform.py</code> sends them to Gemini in batches (8 per request, 3 requests in parallel, article text cut to 2,000 characters), and
+        <code>load.py</code> deduplicates and inserts each phone in its own transaction. <code>etl.py</code> runs the three stages and logs how long each took. Five results now take one Gemini call.</li>
+      <li><strong>Idempotent:</strong> URLs the catalog already cites are skipped before Gemini is called, so repeating a query costs almost nothing. Runs now report <code>skipped_count</code> and <code>failed_count</code>.</li>
+      <li><strong>Reliable:</strong> a Gemini model that is rate-limited falls back to the next one, with up to 3 retry rounds and exponential backoff. One bad record no longer rolls back the whole run.
+        A missing API key or provider outage now marks the run <code>FAILED</code> with the reason.</li>
+      <li><strong>Removed:</strong> the mock providers and the <code>force_mock</code> flag. Production can no longer insert made-up phones. Tests use in-memory fakes in <code>tests/conftest.py</code>.</li>
+      <li><strong>Fixed:</strong> prices like <code>"Rs. 49,999"</code> were parsed as 0.50 (the dot in "Rs." was kept). Experience report dates defaulted to the day the server started, not the day of submission.</li>
+      <li><strong>Cleanup:</strong> one <code>ProductService.add_product</code> now creates phones for manual add, suggestions, discovery and seeding (it was copied four times). One shared <code>generate_uuid</code> replaces six copies, and admin duplicate checks share one helper.</li>
+      <li>10 new tests. Full suite: <strong>54 passed</strong>.</li>
+    </ul>
+  </section>
+
+  <!-- ===================================================================== -->
+  <section>
     <h2>2026-11-19 · Fix: discovery timer never stopping</h2>
     <div class="meta"><span class="tag fix">Fixed</span></div>
     <ul>

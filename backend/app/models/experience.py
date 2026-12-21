@@ -1,18 +1,14 @@
-import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, Date, DateTime, ForeignKey, Numeric, Text, Integer
 from sqlalchemy.orm import relationship
-from app.core.database import Base
-
-def generate_uuid():
-    return str(uuid.uuid4())
+from app.core.database import Base, generate_uuid
 
 class ExperienceReport(Base):
     __tablename__ = "experience_reports"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     ownership_id = Column(String(36), ForeignKey("ownerships.id", ondelete="CASCADE"), nullable=False, index=True)
-    report_date = Column(Date, default=datetime.utcnow().date, nullable=False)
+    report_date = Column(Date, default=lambda: datetime.utcnow().date(), nullable=False)
     ownership_duration_months = Column(Integer, nullable=False, index=True) # 1, 3, 6, 12, 18, 24, etc.
     report_version = Column(Integer, default=1, nullable=False)
 

@@ -5,7 +5,7 @@
 # for smartphones in the catalog.
 # ==============================================================================
 
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_, func, case
 from app.models.product import Product, ProductVariant
@@ -173,48 +173,51 @@ class ProductService:
         return summaries, total
 
     @staticmethod
-    def create_product(db: Session, product_in: ProductCreate) -> Product:
+    def add_product(db: Session, brand: str, model_name: str, variants: Iterable[dict] = (), **fields) -> Product:
         """
-        Creates and persists a new smartphone with canonical normalization and variants.
-        
-        Args:
-            db: SQLAlchemy database session.
-            product_in: Validated ProductCreate Pydantic schema.
-            
-        Returns:
-            Created Product model instance with assigned UUID and variants.
-        """
-        canonical_brand = DeduplicationService.normalize_brand(product_in.brand)
-        normalized_name = DeduplicationService.generate_normalized_key(canonical_brand, product_in.model_name)
+        Adds a product and its variants to the session without committing.
 
+        Every way a phone enters the catalog (manual, suggestion, AI discovery, seed)
+        goes through here, so brand canonicalisation and the dedup key stay identical.
+
+        Args:
+            brand / model_name: Raw names; the brand is normalised and both are stripped.
+            variants: Dicts with ram, storage, chipset, launch_price, currency.
+            **fields: Any other Product column (release_date, status, discovery_source, ...).
+        """
+        canonical_brand = DeduplicationService.normalize_brand(brand)
+        model_name = model_name.strip()
         product = Product(
             brand=canonical_brand,
-            model_name=product_in.model_name.strip(),
-            normalized_name=normalized_name,
-            official_name=product_in.official_name or f"{canonical_brand} {product_in.model_name.strip()}",
-            release_date=product_in.release_date,
-            country_market=product_in.country_market,
-            official_url=product_in.official_url,
-            status=product_in.status,
-            discovery_source=product_in.discovery_source,
-            description=product_in.description
+            model_name=model_name,
+            normalized_name=DeduplicationService.generate_normalized_key(canonical_brand, model_name),
+            **{**fields, "official_name": fields.get("official_name") or f"{canonical_brand} {model_name}"},
         )
+        product.variants = [
+            ProductVariant(
+                ram=v.get("ram"),
+                storage=v.get("storage"),
+                chipset=v.get("chipset"),
+                launch_price=v.get("launch_price"),
+                currency=v.get("currency") or "INR",
+            )
+            for v in variants
+        ]
         db.add(product)
-        db.flush() # Flush to populate product.id before creating child variants
+        db.flush()
+        return product
 
-        # Create child hardware variants (RAM, storage, processor, INR price)
-        if product_in.variants:
-            for v in product_in.variants:
-                variant = ProductVariant(
-                    product_id=product.id,
-                    ram=v.ram,
-                    storage=v.storage,
-                    chipset=v.chipset,
-                    launch_price=v.launch_price,
-                    currency=v.currency or "INR"
-                )
-                db.add(variant)
-
+    @staticmethod
+    def create_product(db: Session, product_in: ProductCreate) -> Product:
+        """Creates and commits a smartphone (with variants) from the API schema."""
+        data = product_in.model_dump(exclude={"brand", "model_name", "variants"})
+        product = ProductService.add_product(
+            db,
+            product_in.brand,
+            product_in.model_name,
+            variants=[v.model_dump() for v in product_in.variants or []],
+            **data,
+        )
         db.commit()
         db.refresh(product)
         return product

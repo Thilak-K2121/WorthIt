@@ -6,6 +6,8 @@
 # Redis cache. Every route requires the X-Admin-Key header (see require_admin).
 # ==============================================================================
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,6 +23,16 @@ from app.api.v1.endpoints.products import build_product_detail
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 
+def ensure_not_duplicate(db: Session, brand: str, model_name: str, exclude_id: Optional[str] = None) -> None:
+    """Raises 409 if the name matches (or nearly matches) another catalog entry."""
+    existing, score = DeduplicationService.find_existing_duplicate(db, brand, model_name, exclude_id=exclude_id)
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail=f"'{existing.brand} {existing.model_name}' already exists in the catalog (similarity {score:.2f}).",
+        )
+
+
 @router.get("/verify")
 def verify_admin_key():
     """Lets the admin console check that the entered key is valid."""
@@ -33,12 +45,7 @@ def admin_create_product(product_in: ProductCreate, db: Session = Depends(get_db
     if not product_in.brand.strip() or not product_in.model_name.strip():
         raise HTTPException(status_code=422, detail="Brand and model name are required.")
 
-    existing, score = DeduplicationService.find_existing_duplicate(db, product_in.brand, product_in.model_name)
-    if existing:
-        raise HTTPException(
-            status_code=409,
-            detail=f"'{existing.brand} {existing.model_name}' already exists in the catalog (similarity {score:.2f}).",
-        )
+    ensure_not_duplicate(db, product_in.brand, product_in.model_name)
 
     try:
         created = ProductService.create_product(db, product_in)
@@ -64,12 +71,7 @@ def admin_rename_product(product_id: str, rename: AdminProductRename, db: Sessio
     new_brand = DeduplicationService.normalize_brand(rename.brand) if rename.brand and rename.brand.strip() else product.brand
     new_model = rename.model_name.strip() if rename.model_name and rename.model_name.strip() else product.model_name
 
-    existing, score = DeduplicationService.find_existing_duplicate(db, new_brand, new_model, exclude_id=product.id)
-    if existing:
-        raise HTTPException(
-            status_code=409,
-            detail=f"'{existing.brand} {existing.model_name}' already exists in the catalog (similarity {score:.2f}).",
-        )
+    ensure_not_duplicate(db, new_brand, new_model, exclude_id=product.id)
 
     product.brand = new_brand
     product.model_name = new_model

@@ -1,11 +1,7 @@
-import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Date, DateTime, ForeignKey, Text
+from sqlalchemy import Column, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
-from app.core.database import Base
-
-def generate_uuid():
-    return str(uuid.uuid4())
+from app.core.database import Base, generate_uuid
 
 class ProductSuggestion(Base):
     __tablename__ = "product_suggestions"

@@ -1,13 +1,10 @@
-import sys
-import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal, engine, Base
-from app.models.product import Product, ProductVariant
-from app.core.logging import logger
+from app.core.database import SessionLocal
 from app.services.deduplication_service import DeduplicationService
+from app.services.product_service import ProductService
 
 SMARTPHONES_DATA = [
     # --- APPLE ---
@@ -362,11 +359,7 @@ def seed_famous_smartphones():
         skipped_count = 0
 
         for item in SMARTPHONES_DATA:
-            brand = DeduplicationService.normalize_brand(item["brand"])
-            model_name = item["model_name"].strip()
-            norm_key = DeduplicationService.generate_normalized_key(brand, model_name)
-
-            existing, _ = DeduplicationService.find_existing_duplicate(db, brand, model_name)
+            existing, _ = DeduplicationService.find_existing_duplicate(db, item["brand"], item["model_name"])
             if existing:
                 skipped_count += 1
                 continue
@@ -375,32 +368,20 @@ def seed_famous_smartphones():
             if item.get("release_date"):
                 try:
                     rel_date = datetime.strptime(item["release_date"], "%Y-%m-%d").date()
-                except Exception:
+                except ValueError:
                     rel_date = date.today()
 
-            product = Product(
-                id=str(uuid.uuid4()),
-                brand=brand,
-                model_name=model_name,
-                official_name=f"{brand} {model_name}",
-                normalized_name=norm_key,
+            ProductService.add_product(
+                db,
+                item["brand"],
+                item["model_name"],
+                variants=[
+                    {**var, "launch_price": Decimal(str(var["price"])) if var.get("price") else None}
+                    for var in item.get("variants", [])
+                ],
                 release_date=rel_date,
-                status="ACTIVE"
+                status="ACTIVE",
             )
-            db.add(product)
-            db.flush()
-
-            for var in item.get("variants", []):
-                variant = ProductVariant(
-                    id=str(uuid.uuid4()),
-                    product_id=product.id,
-                    ram=var.get("ram"),
-                    storage=var.get("storage"),
-                    chipset=var.get("chipset"),
-                    launch_price=Decimal(str(var.get("price"))) if var.get("price") else None,
-                    currency="INR"
-                )
-                db.add(variant)
 
             created_count += 1
 

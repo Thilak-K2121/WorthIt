@@ -7,7 +7,6 @@ from app.models.ownership import Ownership
 from app.models.experience import ExperienceReport
 from app.models.issue import IssueCategory, ReportedIssue, RepairRecord
 from app.models.discovery import ProductDiscoveryRun
-from app.services.deduplication_service import DeduplicationService
 from app.core.logging import logger
 
 def seed_database():

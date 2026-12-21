@@ -16,7 +16,7 @@ Rule of thumb: **`X.py` endpoint → `X_service.py` service.**
 | `SubmitExperiencePage` → `OwnershipForm` | `registerOwnership` | `POST /ownerships` | `ownerships.py` | `ownership_service.py` (+ `experience_service.py` for the review) |
 | *(follow-up review)* | `addExperienceReport` | `POST /ownerships/{id}/reports` | `ownerships.py` | `experience_service.py` |
 | `SuggestProductPage` | `submitSuggestion` | `POST /product-suggestions` | `suggestions.py` | `suggestion_service.py` |
-| `AdminDiscoveryPage` → Pipeline logs tab | `triggerDiscovery`, `listDiscoveryRuns` | `POST /discovery/run`, `GET /discovery/runs` | `discovery.py` | `discovery_service.py` |
+| `AdminDiscoveryPage` → Pipeline logs tab | `triggerDiscovery`, `listDiscoveryRuns` | `POST /discovery/run`, `GET /discovery/runs` | `discovery.py` | `pipeline/etl.py` (run), `discovery_service.py` (history) |
 | `AdminDiscoveryPage` → Suggestions tab (`SuggestionReviewCard`) | `listSuggestions`, `reviewSuggestion` | `GET /product-suggestions`, `POST /product-suggestions/{id}/review` | `suggestions.py` | `suggestion_service.py` |
 | `AdminDiscoveryPage` → Catalog Manager tab (`CatalogManager`) | `adminCreateProduct`, `adminRenameProduct`, `adminDeleteProduct`, `adminCacheStats`, `adminFlushCache`, `verifyAdminKey` | `/admin/...` | `admin.py` | `product_service.py`, `deduplication_service.py`, `core/cache.py` |
 
@@ -27,7 +27,8 @@ Rule of thumb: **`X.py` endpoint → `X_service.py` service.**
 | `services/deduplication_service.py` | Normalizes brand names and blocks duplicate phones (discovery, suggestions, admin add/rename) |
 | `core/cache.py` | Response cache (RAM or Redis) used by all read endpoints |
 | `core/schema_cleanup.py` | Drops retired database columns on startup |
-| `providers/` | Tavily web search + Gemini extraction used by `discovery_service.py` |
+| `providers/` | Tavily web search + Gemini batch extraction used by `pipeline/` |
+| `ProductService.add_product` | The single place a phone + variants is created (manual, suggestion, discovery, seed) |
 
 ## Vocabulary
 The UI and the code use different words for two concepts:

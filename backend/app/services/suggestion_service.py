@@ -1,9 +1,9 @@
-from typing import List, Optional, Tuple
+from typing import List, Optional
 from sqlalchemy.orm import Session
 from app.models.suggestion import ProductSuggestion
-from app.models.product import Product, ProductVariant
 from app.schemas.suggestion import ProductSuggestionCreate, ProductSuggestionReview
 from app.services.deduplication_service import DeduplicationService
+from app.services.product_service import ProductService
 
 class DuplicateProductError(ValueError):
     """Raised when an approved/renamed name collides with an existing catalog entry."""
@@ -61,41 +61,22 @@ class SuggestionService:
                     "Edit the name, or mark this suggestion as a duplicate."
                 )
 
-            # Promote to full product catalog
-            canonical_brand = DeduplicationService.normalize_brand(suggestion.brand)
-            norm_key = DeduplicationService.generate_normalized_key(canonical_brand, suggestion.model_name)
-
-            new_product = Product(
-                brand=canonical_brand,
-                model_name=suggestion.model_name,
-                normalized_name=norm_key,
-                official_name=f"{canonical_brand} {suggestion.model_name}",
+            # Promote to the catalog; "RAM / storage" details become its default variant
+            parts = [p.strip() for p in (suggestion.variant_details or "").split("/") if p.strip()]
+            new_product = ProductService.add_product(
+                db,
+                suggestion.brand,
+                suggestion.model_name,
+                variants=[{
+                    "ram": parts[0] if parts else "8GB",
+                    "storage": parts[1] if len(parts) > 1 else "128GB",
+                    "chipset": "Standard Processor",
+                    "launch_price": 0,
+                }],
                 official_url=suggestion.official_url,
                 status="ACTIVE",
                 discovery_source="USER_SUGGESTED",
             )
-            db.add(new_product)
-            db.flush()
-
-            # Create default hardware variant from user details if provided
-            ram_val = "8GB"
-            storage_val = "128GB"
-            if suggestion.variant_details:
-                parts = [p.strip() for p in suggestion.variant_details.split("/") if p.strip()]
-                if len(parts) >= 1:
-                    ram_val = parts[0]
-                if len(parts) >= 2:
-                    storage_val = parts[1]
-
-            variant = ProductVariant(
-                product_id=new_product.id,
-                ram=ram_val,
-                storage=storage_val,
-                chipset="Standard Processor",
-                launch_price=0,
-                currency="INR"
-            )
-            db.add(variant)
 
             suggestion.status = "APPROVED"
             suggestion.target_product_id = new_product.id

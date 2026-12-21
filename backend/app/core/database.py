@@ -1,3 +1,5 @@
+import uuid
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from app.core.config import settings
@@ -24,6 +26,11 @@ engine = create_engine(
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
+
+def generate_uuid() -> str:
+    """Primary-key default shared by every model."""
+    return str(uuid.uuid4())
 
 def get_db():
     db = SessionLocal()

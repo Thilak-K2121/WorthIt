@@ -40,6 +40,6 @@ Interactive OpenAPI documentation is hosted at:
 - `POST /api/v1/product-suggestions/{id}/review`: Approve/reject or link duplicate suggestion.
 
 ### Automated Product Discovery
-- `POST /api/v1/discovery/run`: Trigger a scheduled discovery run with search query topic and optional `force_mock` flag.
+- `POST /api/v1/discovery/run`: Run the discovery ETL pipeline (`query_topic`, `max_results`). Admin key required. The response includes `skipped_count` and `failed_count`.
 - `GET /api/v1/discovery/runs`: List historical discovery runs with audit statistics.
 - `GET /api/v1/discovery/runs/{id}`: Inspect run logs and discovered sources.

@@ -1,5 +1,4 @@
 from typing import List, Optional, Dict, Any
-from decimal import Decimal
 from pydantic import BaseModel
 
 class SampleConfidence(BaseModel):

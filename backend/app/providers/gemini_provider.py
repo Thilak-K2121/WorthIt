@@ -1,132 +1,125 @@
+import asyncio
 import json
 import re
+from typing import Any, Dict, List, Optional
+
 import httpx
-import asyncio
-from decimal import Decimal 
-from typing import List, Optional
-from app.providers.base import ExtractorProvider
-from app.schemas.discovery import ExtractedPhoneSpec, ExtractedVariant
+from pydantic import ValidationError
+
 from app.core.config import settings
 from app.core.logging import logger
+from app.providers.base import DiscoverySearchResult, ExtractorProvider, ProviderError
+from app.schemas.discovery import ExtractedPhoneSpec
+
+API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+PROMPT_HEADER = """You are a strict data extraction system for a smartphone catalog.
+Below are {count} numbered web search results. For EACH one, extract the smartphone it describes.
+
+Respond with JSON only, in exactly this shape:
+{{"results": [
+  {{
+    "index": 0,
+    "is_smartphone": true,
+    "brand": "Manufacturer e.g. Samsung, Apple, Google, Xiaomi, OnePlus, Motorola, Vivo, iQOO, Realme",
+    "model_name": "Core model name without brand e.g. Galaxy S24 Ultra, iPhone 15 Pro",
+    "official_name": "Full marketing name",
+    "official_url": "URL if mentioned in text, else null",
+    "country_market": "e.g. Global or India",
+    "variants": [{{"ram": "12GB", "storage": "256GB", "chipset": "Snapdragon 8 Gen 3", "launch_price": 59999.00, "currency": "INR"}}]
+  }}
+]}}
+
+Return one object per result, with its "index". If a result does not describe one specific
+smartphone, return {{"index": N, "is_smartphone": false}} for it. No markdown, no commentary.
+"""
+
+# Long article bodies slow the model down without adding specs; the first part carries them.
+MAX_SNIPPET_CHARS = 2000
+# Fast, light models first; on 429 / 5xx / timeout the next one is tried.
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash"]
+MAX_ROUNDS = 3  # full passes over MODELS, with exponential backoff between passes
+
 
 class GeminiExtractor(ExtractorProvider):
     def __init__(self, api_key: str = ""):
         self.api_key = api_key or settings.GEMINI_API_KEY
-        self.models = [
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite-preview",
-            "gemini-3.5-flash"
-        ]
 
-    async def extract_smartphone_specs(self, source_text: str, source_url: str, source_title: str) -> Optional[ExtractedPhoneSpec]:
+    async def extract_batch(self, results: List[DiscoverySearchResult]) -> List[Optional[ExtractedPhoneSpec]]:
+        if not results:
+            return []
         if not self.api_key:
-            logger.warning("No Gemini API key provided. Falling back to mock extractor.")
-            from app.providers.mock_providers import MockGeminiExtractor
-            return await MockGeminiExtractor().extract_smartphone_specs(source_text, source_url, source_title)
+            raise ProviderError("GEMINI_API_KEY is not set, so specs cannot be extracted.")
 
-        prompt = f"""
-You are a strict data extraction system for a smartphone catalog.
-Extract smartphone details from the following web search snippet into STRICT JSON.
+        rows = await self._generate(self._build_prompt(results))
+        by_index = {r.get("index"): r for r in rows if isinstance(r, dict)}
+        return [self._to_spec(by_index.get(i), result) for i, result in enumerate(results)]
 
-Title: {source_title}
-URL: {source_url}
-Content: {source_text}
+    @staticmethod
+    def _build_prompt(results: List[DiscoverySearchResult]) -> str:
+        parts = [PROMPT_HEADER.format(count=len(results))]
+        for i, r in enumerate(results):
+            parts.append(f"\n### Result {i}\nTitle: {r.title}\nURL: {r.url}\nContent: {r.snippet[:MAX_SNIPPET_CHARS]}\n")
+        return "".join(parts)
 
-JSON Output schema:
-{{
-  "brand": "Manufacturer brand e.g. Samsung, Apple, Google, Xiaomi, OnePlus, Motorola, Vivo, iQOO, Realme",
-  "model_name": "Core model name without brand e.g. Galaxy S24 Ultra, iPhone 15 Pro, Edge 50 Ultra",
-  "official_name": "Full marketing name",
-  "official_url": "URL if mentioned in text",
-  "country_market": "e.g. Global or India",
-  "variants": [
-    {{
-      "ram": "e.g. 12GB",
-      "storage": "e.g. 256GB",
-      "chipset": "e.g. Snapdragon 8 Gen 3",
-      "launch_price": 59999.00,
-      "currency": "INR"
-    }}
-  ]
-}}
-
-If the text does NOT describe a specific smartphone, respond with {{"is_smartphone": false}}.
-Do NOT add markdown ticks or backticks. Return valid JSON only.
-"""
-
+    async def _generate(self, prompt: str) -> List[Dict[str, Any]]:
+        """One generateContent call, cascading across models and retrying with backoff."""
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
+            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
         }
-
-        # Try cascade of fast, light models to prevent 429 rate limit bottlenecks
-        for model in self.models:
-            api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={self.api_key}"
-            try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    response = await client.post(api_url, json=payload)
-                    if response.status_code == 429:
-                        logger.warning(f"Model {model} returned 429. Cascading to next available lightweight model...")
-                        await asyncio.sleep(1.0)
+        last_error = "no response"
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for round_no in range(MAX_ROUNDS):
+                if round_no:
+                    await asyncio.sleep(2 ** round_no)
+                for model in MODELS:
+                    try:
+                        response = await client.post(
+                            API_URL.format(model=model), params={"key": self.api_key}, json=payload
+                        )
+                    except httpx.HTTPError as e:
+                        last_error = f"{model}: {e.__class__.__name__}"
                         continue
-                    
                     if response.status_code != 200:
+                        last_error = f"{model}: HTTP {response.status_code}"
                         continue
-
-                    data = response.json()
-                    candidates = data.get("candidates", [])
-                    if not candidates:
+                    try:
+                        return self._parse_rows(response.json())
+                    except (KeyError, IndexError, ValueError) as e:
+                        last_error = f"{model}: unreadable response ({e})"
                         continue
+                logger.warning(f"Gemini round {round_no + 1}/{MAX_ROUNDS} failed ({last_error})")
+        raise ProviderError(f"Gemini extraction failed after {MAX_ROUNDS} rounds: {last_error}")
 
-                    raw_text = candidates[0]["content"]["parts"][0]["text"]
-                    raw_text = re.sub(r"^```(json)?", "", raw_text.strip(), flags=re.MULTILINE)
-                    raw_text = re.sub(r"```$", "", raw_text.strip(), flags=re.MULTILINE).strip()
+    @staticmethod
+    def _parse_rows(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        text = re.sub(r"^```(?:json)?|```$", "", text, flags=re.MULTILINE).strip()
+        parsed = json.loads(text)
+        rows = parsed.get("results") if isinstance(parsed, dict) else parsed
+        if not isinstance(rows, list):
+            raise ValueError("expected a 'results' list")
+        return rows
 
-                    parsed = json.loads(raw_text)
-                    if isinstance(parsed, list):
-                        parsed = parsed[0] if (len(parsed) > 0 and isinstance(parsed[0], dict)) else {}
-
-                    if not isinstance(parsed, dict) or not parsed.get("brand") or not parsed.get("model_name"):
-                        return None
-
-                    variants: List[ExtractedVariant] = []
-                    raw_variants = parsed.get("variants")
-                    if isinstance(raw_variants, list):
-                        for v in raw_variants:
-                            if isinstance(v, dict):
-                                try:
-                                    price_val = None
-                                    if v.get("launch_price"):
-                                        cleaned_price = re.sub(r"[^\d.]", "", str(v.get("launch_price")))
-                                        if cleaned_price:
-                                            price_val = Decimal(cleaned_price)
-                                    variants.append(ExtractedVariant(
-                                        ram=str(v.get("ram")) if v.get("ram") else None,
-                                        storage=str(v.get("storage")) if v.get("storage") else None,
-                                        chipset=str(v.get("chipset")) if v.get("chipset") else None,
-                                        launch_price=price_val,
-                                        currency=str(v.get("currency", "INR"))
-                                    ))
-                                except Exception:
-                                    pass
-
-                    return ExtractedPhoneSpec(
-                        brand=str(parsed["brand"]).strip(),
-                        model_name=str(parsed["model_name"]).strip(),
-                        official_name=str(parsed.get("official_name")) if parsed.get("official_name") else None,
-                        official_url=str(parsed.get("official_url")) if parsed.get("official_url") else None,
-                        country_market=str(parsed.get("country_market", "Global")),
-                        variants=variants,
-                        source_url=source_url,
-                        source_title=source_title,
-                        source_snippet=source_text[:300],
-                        confidence_score=0.9
-                    )
-            except Exception as e:
-                logger.warning(f"Extraction with {model} failed: {e}. Trying next model...")
-                await asyncio.sleep(1.0)
-                continue
-
-        # Fallback to high-fidelity regex/structural extraction if external API is temporarily down
-        from app.providers.mock_providers import MockGeminiExtractor
-        return await MockGeminiExtractor().extract_smartphone_specs(source_text, source_url, source_title)
+    @staticmethod
+    def _to_spec(row: Optional[Dict[str, Any]], source: DiscoverySearchResult) -> Optional[ExtractedPhoneSpec]:
+        if not row or row.get("is_smartphone") is False or not row.get("brand") or not row.get("model_name"):
+            return None
+        variants = [v for v in (row.get("variants") or []) if isinstance(v, dict)]
+        try:
+            return ExtractedPhoneSpec(
+                brand=str(row["brand"]).strip(),
+                model_name=str(row["model_name"]).strip(),
+                official_name=row.get("official_name") or None,
+                official_url=row.get("official_url") or None,
+                country_market=row.get("country_market") or "Global",
+                variants=variants,
+                source_url=source.url,
+                source_title=source.title,
+                source_snippet=source.snippet[:300],
+                confidence_score=0.9,
+            )
+        except ValidationError as e:
+            logger.warning(f"Discarding malformed extraction for {source.url}: {e.error_count()} error(s)")
+            return None

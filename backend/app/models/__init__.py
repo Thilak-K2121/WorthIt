@@ -1,5 +1,5 @@
 from app.models.product import Product, ProductVariant, ProductSource
-from app.models.discovery import ProductDiscoveryRun
+from app.models.discovery import ProductDiscoveryRun, RawDiscoveryItem
 from app.models.ownership import Ownership
 from app.models.experience import ExperienceReport
 from app.models.issue import IssueCategory, ReportedIssue, RepairRecord
@@ -10,6 +10,7 @@ __all__ = [
     "ProductVariant",
     "ProductSource",
     "ProductDiscoveryRun",
+    "RawDiscoveryItem",
     "Ownership",
     "ExperienceReport",
     "IssueCategory",

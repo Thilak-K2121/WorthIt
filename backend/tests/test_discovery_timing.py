@@ -6,7 +6,7 @@ from app.models.discovery import ProductDiscoveryRun
 def test_api_timestamps_are_explicit_utc(client):
     """Naive timestamps were parsed by browsers as local time (5h30m off in India),
     which broke the discovery page's completion check."""
-    run = client.post("/api/v1/discovery/run", json={"force_mock": True, "max_results": 1}).json()
+    run = client.post("/api/v1/discovery/run", json={"max_results": 1}).json()
     assert run["started_at"].endswith("Z")
     assert run["completed_at"].endswith("Z")
 
@@ -39,7 +39,7 @@ def test_interrupted_runs_are_failed_on_startup(test_db, monkeypatch):
 def test_run_discovery_requires_admin_key(client, monkeypatch):
     from app.core.config import settings
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "s3cret")
-    body = {"force_mock": True, "max_results": 1}
+    body = {"max_results": 1}
     assert client.post("/api/v1/discovery/run", json=body).status_code == 401
     assert client.post("/api/v1/discovery/run", json=body, headers={"X-Admin-Key": "wrong"}).status_code == 401
     assert client.post("/api/v1/discovery/run", json=body, headers={"X-Admin-Key": "s3cret"}).status_code == 200
