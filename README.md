@@ -46,7 +46,7 @@ Most reviews are written in the first week, when every phone is fast and every b
 - What does a screen or battery repair really cost?
 - Would owners buy it again, knowing what they know now?
 
-WorthIt collects **longitudinal** reviews: the same owner reports at 3, 6, 12 and 24 months. Every score shows its sample size and a confidence tier, so one early review can't pass for a verdict.
+Every review records how long the owner has had the phone, so results are grouped by ownership age (3, 6, 12, 24 months and beyond) instead of mixing first-week impressions with two-year verdicts. Every score shows its sample size and a confidence tier, so one early review can't pass for a verdict.
 
 ---
 
