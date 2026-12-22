@@ -79,10 +79,9 @@ WorthIt collects **longitudinal** reviews: the same owner reports at 3, 6, 12 an
 
 **Request flow**
 1. Every page calls the backend through one client, `frontend/src/services/api.js`.
-2. FastAPI stamps the server processing time on each response (`X-Process-Time-Ms`). Admin routes also check the `X-Admin-Key` header.
-3. Read endpoints check the **response cache** first. A hit returns the stored JSON without touching the database.
-4. On a miss, the endpoint calls its **service** (each `X.py` endpoint has an `X_service.py`), which queries PostgreSQL. The result is then cached.
-5. Any write clears the cache, so the next read is always fresh.
+2. Read endpoints check the **response cache** first. A hit returns the stored JSON without touching the database.
+3. On a miss, the endpoint calls its **service** (each `X.py` endpoint has an `X_service.py`), which queries PostgreSQL. The result is then cached.
+4. Any write clears the cache, so the next read is always fresh.
 
 Not sure which backend file a page uses? See [docs/frontend-backend-map.md](docs/frontend-backend-map.md).
 
@@ -277,7 +276,7 @@ Base path: `/api/v1`. Interactive docs are at `/api/v1/docs`.
 | DELETE | `/admin/products/{id}` | 🔒 Delete a phone | |
 | GET / POST | `/admin/cache/stats` · `/admin/cache/flush` | 🔒 Cache stats / flush | |
 
-🔒 = requires the `X-Admin-Key` header.
+🔒 = admin only.
 
 ---
 
