@@ -1,238 +1,193 @@
-# WorthIt — Long-Term Smartphone Ownership Intelligence
+<div align="center">
 
-> What actually happens after 3, 6, 12 and 24 months with a phone?
-> Battery degradation, software stability, repairs, what owners really paid, and whether they would buy it again.
+# 📱 WorthIt
+
+### Long-term smartphone ownership intelligence
+
+*What actually happens after 3, 6, 12 and 24 months with a phone?*
 
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.12-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-4169E1?logo=postgresql&logoColor=white)
 ![Gemini](https://img.shields.io/badge/AI-Gemini%20%2B%20Tavily-8E75B2)
-![Tests](https://img.shields.io/badge/tests-43%20passing-brightgreen)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
 
-**API docs (live):** [worthit-backend-v4ob.onrender.com/api/v1/docs](https://worthit-backend-v4ob.onrender.com/api/v1/docs)
-<!-- Live app: add your Render static-site URL here -->
+**[Live API docs](https://worthit-backend-v4ob.onrender.com/api/v1/docs)**
 
----
-
-## Table of Contents
-- [Why WorthIt](#why-worthit)
-- [Features](#features)
-- [System Architecture](#system-architecture)
-- [Response Caching](#response-caching)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [Running Tests](#running-tests)
-- [API Overview](#api-overview)
-- [Deployment](#deployment)
-- [Documentation](#documentation)
+</div>
 
 ---
 
-## Why WorthIt
+## 📖 Contents
 
-Most reviews are written in the first week, when every phone is fast and every battery is healthy. Buyers actually want to know:
-
-- Does the battery fall apart after a year?
-- Did updates make it slower or buggier?
-- What does a screen or battery repair really cost?
-- Would owners buy it again, knowing what they know now?
-
-WorthIt collects **longitudinal** reviews: the same owner reports at 3, 6, 12 and 24 months. Scores always show their sample size and a confidence tier, so a single early review can't pass for a verdict.
+- [Why WorthIt](#-why-worthit)
+- [Features](#-features)
+- [Architecture](#-architecture)
+- [AI Discovery Pipeline](#-ai-discovery-pipeline)
+- [Response Caching](#-response-caching)
+- [Tech Stack](#-tech-stack)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [Environment Variables](#-environment-variables)
+- [API Overview](#-api-overview)
+- [Deployment](#-deployment)
+- [Documentation](#-documentation)
 
 ---
 
-## Features
+## 💡 Why WorthIt
 
-**For buyers**
-- **Catalog** of 90+ phones across 16 brands, with search, brand filters and sorting by satisfaction or long-term owners.
+Most reviews are written in the first week, when every phone is fast and every battery is healthy. What buyers really want to know is:
+
+- 🔋 Does the battery fall apart after a year?
+- 🐞 Did updates make it slower or buggier?
+- 🔧 What does a screen or battery repair really cost?
+- 🔁 Would owners buy it again, knowing what they know now?
+
+WorthIt collects **longitudinal** reviews: the same owner reports at 3, 6, 12 and 24 months. Every score shows its sample size and a confidence tier, so one early review can't pass for a verdict.
+
+---
+
+## ✨ Features
+
+### For buyers
+- **Catalog** of 90+ phones across 16 brands, with search, brand filters and sorting by satisfaction or number of long-term owners.
 - **Phone deep-dive:** category scores (battery, performance, software, camera), 12-month satisfaction, ownership timeline, issue breakdown, repair rate and median repair cost.
 - **What owners actually paid:** average and median price paid, compared with the launch price of the *exact variant* each owner bought.
-- **Sample-confidence banner** on every phone (Very low → High), based on owner count and 12-month+ owners.
+- **Confidence banner** on every phone (Very low → High), based on owner count and the number of owners at 12+ months.
 - **Side-by-side comparison** of two phones, with auto-generated takeaways.
 
-**For owners**
-- **Share Experience** wizard: pick a phone and variant, add the price paid, rate it, and report issues and repairs.
-- **Missing phone?** Suggest a model; duplicates are detected automatically.
+### For owners
+- **Share Experience** wizard: pick a phone and variant, enter the price paid, rate it, and report issues and repairs.
+- **Missing phone?** Suggest a model. Duplicates are detected automatically.
 
-**For admins** (protected by an admin key)
-- **AI discovery pipeline:** Tavily web search → Gemini structured extraction → Jaccard deduplication → saved to the database.
-- **Catalog Manager:** add phones by hand, **rename** any entry at any time, and delete wrong ones.
-- **Suggestion queue:** correct a user's brand, model or variant *before* approving.
+### For admins *(protected by an admin key)*
+- **AI discovery:** Tavily web search → batched Gemini extraction → deduplication → catalog.
+- **Catalog Manager:** add phones by hand, rename any entry and delete wrong ones.
+- **Suggestion queue:** correct a user's brand, model or variant *before* approving it.
 - **Cache panel:** hit/miss ratio, memory used, one-click flush.
 
 ---
 
-## System Architecture
+## 🏗 Architecture
 
-```mermaid
-flowchart TB
-    User(["User / Admin<br/>Browser"])
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="WorthIt system architecture" width="850">
+</p>
 
-    subgraph FE["Frontend · Render Static Site (CDN)"]
-        SPA["React 18 + Vite SPA<br/>React Router · Tailwind"]
-        APIJS["services/api.js<br/>single HTTP client"]
-        SPA --> APIJS
-    end
-
-    subgraph BE["Backend · FastAPI on Render (Docker)"]
-        MW["Middleware<br/>CORS · X-Process-Time-Ms"]
-        AUTH["Admin guard<br/>X-Admin-Key"]
-        ROUTES["API v1 endpoints<br/>products · insights · compare · experiences<br/>ownerships · suggestions · discovery · admin"]
-        CACHE[("Response cache<br/>in-memory LRU + TTL<br/>Redis optional")]
-        SVC["Service layer<br/>product · insights · compare · experience<br/>ownership · suggestion · discovery"]
-        DEDUP["Deduplication service<br/>brand aliases · token Jaccard"]
-        ORM["SQLAlchemy 2.0 ORM<br/>Pydantic v2 schemas"]
-        STARTUP["Startup tasks<br/>create tables · drop retired columns<br/>seed catalog · clear cache"]
-
-        MW --> ROUTES
-        ROUTES -.->|admin routes| AUTH
-        ROUTES <-->|"read-through"| CACHE
-        ROUTES --> SVC
-        SVC --> DEDUP
-        SVC --> ORM
-    end
-
-    subgraph DATA["Data"]
-        PG[("PostgreSQL<br/>Supabase")]
-    end
-
-    subgraph AI["External AI services"]
-        TAVILY["Tavily Search API"]
-        GEMINI["Google Gemini API"]
-    end
-
-    User --> SPA
-    APIJS -->|"HTTPS / JSON"| MW
-    ORM --> PG
-    STARTUP --> PG
-    SVC -->|"discovery runs"| TAVILY
-    SVC -->|"spec extraction"| GEMINI
-```
-
-**How a request flows**
+**Request flow**
 1. Every page calls the backend through one client, `frontend/src/services/api.js`.
-2. FastAPI stamps server processing time on each response (`X-Process-Time-Ms`). Admin routes also check the `X-Admin-Key` header.
-3. Read endpoints check the **response cache** first. On a hit, the stored JSON is returned without touching the database.
-4. On a miss, the endpoint calls its **service** (each `X.py` endpoint has an `X_service.py`). The service queries PostgreSQL through SQLAlchemy, and the result is cached.
+2. FastAPI stamps the server processing time on each response (`X-Process-Time-Ms`). Admin routes also check the `X-Admin-Key` header.
+3. Read endpoints check the **response cache** first. A hit returns the stored JSON without touching the database.
+4. On a miss, the endpoint calls its **service** (each `X.py` endpoint has an `X_service.py`), which queries PostgreSQL. The result is then cached.
 5. Any write clears the cache, so the next read is always fresh.
 
-Not sure which backend file a page uses? See **[docs/frontend-backend-map.md](docs/frontend-backend-map.md)**.
+Not sure which backend file a page uses? See [docs/frontend-backend-map.md](docs/frontend-backend-map.md).
 
 ---
 
-## Response Caching
+## 🤖 AI Discovery Pipeline
 
-Read-heavy endpoints are served from a read-through cache that stores the **final JSON bytes**. A hit skips SQL, ORM object creation and Pydantic serialization.
+New phones reach the catalog through a staged ETL pipeline in `backend/app/pipeline/`.
+
+| Stage | File | What happens |
+|---|---|---|
+| **Extract** | `extract.py` | Tavily search. Every result is staged, and URLs the catalog already cites are skipped. |
+| **Transform** | `transform.py` | Results go to Gemini in batches of 8, up to 3 batches in parallel. Pydantic validates each result and parses prices (`"Rs. 49,999"` → `49999`). |
+| **Load** | `load.py` | Deduplication: a known phone just gets a new source, a new phone is added. Each item is its own transaction, so one bad item doesn't stop the rest. |
+
+`etl.py` runs the stages, times each one, and records the run with its counters and error log. Five search results now take a **single** Gemini call, and re-running the same query costs almost nothing.
+
+---
+
+## ⚡ Response Caching
+
+Read-heavy endpoints use a read-through cache that stores the **final JSON bytes**. A hit skips SQL, ORM work and serialization.
 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API as FastAPI endpoint
-    participant K as Cache (RAM LRU + TTL)
+    participant API as FastAPI
+    participant K as Cache
     participant DB as PostgreSQL
 
     C->>API: GET /products/{id}/insights
     API->>K: get(key)
-    alt cache hit
-        K-->>API: stored JSON bytes
-        API-->>C: 200 · X-Cache: HIT (~1 ms server time)
-    else cache miss
+    alt hit
+        K-->>API: JSON bytes
+        API-->>C: 200 · X-Cache: HIT
+    else miss
         API->>DB: SQL aggregations
         DB-->>API: rows
         API->>K: set(key, JSON, TTL)
         API-->>C: 200 · X-Cache: MISS
     end
-
     C->>API: POST /ownerships (any write)
-    API->>DB: commit
     API->>K: invalidate all
 ```
 
 | Mechanism | Purpose |
 |---|---|
-| **Write invalidation** | Any write clears the cache, so readers never see stale aggregates |
-| **TTL** (default 600 s) | Safety net; expired entries are dropped on read |
-| **LRU eviction** (default 64 MB budget) | Caps memory by bytes, so the cache can't exhaust the instance |
-| **Pluggable backend** | `CACHE_BACKEND=memory` (default) or `redis` via `REDIS_URL` |
+| **Write invalidation** | Readers never see stale aggregates |
+| **TTL** (default 600 s) | Safety net. Expired entries are dropped on read |
+| **LRU eviction** (default 64 MB) | Caps memory by bytes |
+| **Pluggable backend** | In-memory by default, or Redis via `REDIS_URL` |
 
-**Measured** with `backend/scripts/benchmark_cache.py`: 30 alternating pairs of requests per endpoint, one skipping the cache and one using it, medians reported.
-Cache hits take **~1 ms** on the server. Product detail dropped from **67 ms → 0.9 ms**, and compare from **33 ms → 1.0 ms**.
-*(This run was local, with the database on the same machine. A database across a network gains more.)*
+**Measured** with `backend/scripts/benchmark_cache.py`: cache hits take **about 1 ms** on the server. Product detail went from **67 ms → 0.9 ms** and compare from **33 ms → 1.0 ms**. This was a local run, so a remote database gains even more.
 
 ---
 
-## Tech Stack
+## 🧰 Tech Stack
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React 18, Vite 5, React Router 6, Tailwind CSS, Lucide icons |
-| Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0, Uvicorn |
-| Database | PostgreSQL (Supabase); SQLite for zero-config local runs and tests |
-| Caching | In-process LRU + TTL cache; optional Redis |
-| AI / Data | Tavily Search API, Google Gemini API (batched ETL pipeline) |
-| Testing | Pytest, FastAPI TestClient, fakeredis |
-| DevOps | Docker, Docker Compose, Render (backend web service + static site) |
+| **Frontend** | React 18, Vite 5, React Router 6, Tailwind CSS, Lucide icons |
+| **Backend** | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0, Uvicorn |
+| **Database** | PostgreSQL (Supabase), with SQLite for zero-config local runs |
+| **Caching** | In-process LRU + TTL cache, optional Redis |
+| **AI / Data** | Tavily Search API, Google Gemini API |
+| **DevOps** | Docker, Docker Compose, Render |
 
 ---
 
-## Project Structure
+## 📁 Project Structure
 
 ```
 WorthIt/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                 # App entry: lifespan, CORS, timing middleware
+│   │   ├── main.py              # App entry: lifespan, CORS, timing middleware
 │   │   ├── api/
-│   │   │   ├── deps.py             # DB session, admin-key guard
-│   │   │   └── v1/endpoints/       # products, insights, compare, experiences,
-│   │   │                           # ownerships, suggestions, discovery, admin
-│   │   ├── services/               # one service per endpoint (X.py -> X_service.py)
-│   │   │   ├── product_service.py
-│   │   │   ├── insights_service.py     # scores & confidence for ONE phone
-│   │   │   ├── compare_service.py      # side-by-side for TWO phones
-│   │   │   ├── experience_service.py   # owner reviews over time
-│   │   │   ├── ownership_service.py
-│   │   │   ├── suggestion_service.py
-│   │   │   ├── discovery_service.py    # discovery run history (read side)
-│   │   │   └── deduplication_service.py
-│   │   ├── core/
-│   │   │   ├── config.py           # settings from environment
-│   │   │   ├── database.py         # engine & session
-│   │   │   ├── cache.py            # response cache (memory / Redis)
-│   │   │   └── schema_cleanup.py   # drops retired columns on startup
-│   │   ├── models/                 # SQLAlchemy tables
-│   │   ├── schemas/                # Pydantic request/response models
-│   │   ├── pipeline/               # discovery ETL: extract.py, transform.py, load.py, etl.py
-│   │   ├── providers/              # Tavily search, Gemini batch extraction
-│   │   └── seed/                   # catalog & demo data
-│   ├── scripts/
-│   │   ├── benchmark_cache.py      # before/after cache latency benchmark
-│   │   └── drop_unused_columns.py  # preview/apply column cleanup
-│   ├── tests/                      # pytest suite (fake providers, no API calls)
+│   │   │   ├── deps.py          # DB session, admin-key guard
+│   │   │   └── v1/endpoints/    # products, insights, compare, experiences,
+│   │   │                        # ownerships, suggestions, discovery, admin
+│   │   ├── services/            # one service per endpoint (X.py → X_service.py)
+│   │   ├── pipeline/            # discovery ETL: extract, transform, load, etl
+│   │   ├── providers/           # Tavily search, Gemini batch extraction
+│   │   ├── core/                # config, database, cache, schema cleanup
+│   │   ├── models/              # SQLAlchemy tables
+│   │   ├── schemas/             # Pydantic request/response models
+│   │   └── seed/                # catalog and demo data
+│   ├── scripts/                 # cache benchmark, column cleanup
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
 │   └── src/
-│       ├── pages/                  # Home, ProductList, ProductDetail, Compare,
-│       │                           # SubmitExperience, SuggestProduct, AdminDiscovery
-│       ├── components/             # product/, forms/, admin/, compare/, common/
-│       └── services/api.js         # all backend calls
-├── docs/                           # architecture, database, API, discovery, file map
-├── docker-compose.yml
-└── CHANGELOG.html
+│       ├── pages/               # Home, ProductList, ProductDetail, Compare,
+│       │                        # SubmitExperience, SuggestProduct, AdminDiscovery
+│       ├── components/          # product/, forms/, admin/, compare/, common/
+│       └── services/api.js      # all backend calls
+├── docs/                        # architecture, database, API, discovery, file map
+└── docker-compose.yml
 ```
 
 ---
 
-## Getting Started
+## 🚀 Getting Started
 
-### Prerequisites
-- Python 3.12+
-- Node.js 18+
-- *(optional)* Docker, and a PostgreSQL database such as Supabase. Without one, the backend uses SQLite.
+**Prerequisites:** Python 3.12+ and Node.js 18+. Docker and a PostgreSQL database are optional: without a database, the backend uses SQLite.
 
 ### 1. Backend
 
@@ -242,13 +197,11 @@ python -m venv venv
 # Windows: .\venv\Scripts\activate    macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 
-cp .env.example .env      # then edit values (see Environment Variables)
-
+cp .env.example .env          # then fill in the values
 uvicorn app.main:app --reload --port 8000
 ```
 
-On startup the app creates tables and seeds the phone catalog automatically.
-For demo owners and reviews as well, run `python -m app.seed.seed_data` once.
+On startup the app creates its tables and seeds the phone catalog. To add demo owners and reviews too, run `python -m app.seed.seed_data` once.
 
 - Swagger UI: http://127.0.0.1:8000/api/v1/docs
 - Health check: http://127.0.0.1:8000/health
@@ -264,7 +217,9 @@ npm run dev
 
 The app runs at http://localhost:5173.
 
-### 3. Docker Compose (Postgres + Redis + backend)
+### 3. Or with Docker Compose
+
+Runs Postgres, Redis and the backend together:
 
 ```bash
 docker compose up --build
@@ -272,21 +227,21 @@ docker compose up --build
 
 ---
 
-## Environment Variables
+## 🔐 Environment Variables
 
 **Backend** (`backend/.env`)
 
 | Variable | Required | Description |
 |---|---|---|
-| `DATABASE_URL` | yes (prod) | PostgreSQL URL. Any `postgres://` / `postgresql://` form works; defaults to local SQLite |
-| `ADMIN_API_KEY` | yes (prod) | Secret for admin actions (add/rename/delete, approve suggestions). Generate one: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| `ENVIRONMENT` | — | `production` makes admin routes refuse requests when `ADMIN_API_KEY` is unset |
-| `TAVILY_API_KEY` | for discovery | Tavily web search; discovery runs fail with a clear message if empty |
-| `GEMINI_API_KEY` | for discovery | Gemini extraction; discovery runs fail with a clear message if empty |
+| `DATABASE_URL` | prod | PostgreSQL URL. Defaults to local SQLite |
+| `ADMIN_API_KEY` | prod | Secret for admin actions. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `ENVIRONMENT` | — | With `production`, admin routes refuse all requests when `ADMIN_API_KEY` is unset |
+| `TAVILY_API_KEY` | discovery | Tavily web search |
+| `GEMINI_API_KEY` | discovery | Gemini extraction |
 | `CACHE_BACKEND` | — | `auto` (default), `memory`, `redis` or `off` |
 | `CACHE_TTL_SECONDS` | — | Cache entry lifetime, default `600` |
 | `CACHE_MAX_MB` | — | RAM budget for the memory cache, default `64` |
-| `REDIS_URL` | — | Only if you want Redis instead of RAM |
+| `REDIS_URL` | — | Set it to use Redis instead of RAM |
 | `CORS_ORIGINS` | — | Comma-separated allowed origins, or `*` |
 
 **Frontend** (`frontend/.env`)
@@ -295,29 +250,13 @@ docker compose up --build
 |---|---|
 | `VITE_API_BASE_URL` | Backend base URL, e.g. `https://<your-backend>.onrender.com/api/v1` |
 
-Never commit `.env` files; they are already in `.gitignore`.
+> Never commit `.env` files. They are already in `.gitignore`.
 
 ---
 
-## Running Tests
+## 🔌 API Overview
 
-```bash
-cd backend
-pytest -q
-```
-
-The 43 tests cover:
-- **Catalog and owners:** product CRUD, ownership and report flows, and longitudinal aggregation.
-- **Insights:** sample-confidence tiers, and price-paid statistics including the variant checks.
-- **Data quality:** deduplication, plus suggestion approval with edits and duplicate rejection.
-- **Admin:** add, rename and delete, cascade deletes, and admin-key enforcement.
-- **Cache:** every scenario runs against **both** the memory and Redis backends (via fakeredis), plus TTL, LRU and fail-open behaviour.
-
----
-
-## API Overview
-
-Base path: `/api/v1`. Full interactive docs are at `/api/v1/docs`.
+Base path: `/api/v1`. Interactive docs are at `/api/v1/docs`.
 
 | Method | Route | Description | Cached |
 |---|---|---|:-:|
@@ -325,13 +264,14 @@ Base path: `/api/v1`. Full interactive docs are at `/api/v1/docs`.
 | GET | `/products/brands` | Distinct brands | ✓ |
 | GET | `/products/{id}` | Phone details and variants | ✓ |
 | GET | `/products/{id}/insights` | Scores, confidence, issues, repairs, price paid | ✓ |
-| GET | `/products/{id}/experiences` | Owner reviews (filter by months owned) | ✓ |
+| GET | `/products/{id}/experiences` | Owner reviews, filterable by months owned | ✓ |
 | GET | `/products/compare?product_a=&product_b=` | Side-by-side comparison | ✓ |
-| POST | `/ownerships` | Register ownership + first review | |
+| POST | `/ownerships` | Register ownership with a first review | |
 | POST | `/ownerships/{id}/reports` | Add a follow-up review | |
 | POST | `/product-suggestions` | Suggest a missing phone | |
 | POST | `/product-suggestions/{id}/review` | 🔒 Approve (with edits), reject or mark duplicate | |
 | POST | `/discovery/run` | 🔒 Run the AI discovery pipeline | |
+| GET | `/discovery/runs` · `/discovery/runs/{id}` | Discovery run history and details | |
 | POST | `/admin/products` | 🔒 Add a phone | |
 | PATCH | `/admin/products/{id}` | 🔒 Rename a phone | |
 | DELETE | `/admin/products/{id}` | 🔒 Delete a phone | |
@@ -341,28 +281,26 @@ Base path: `/api/v1`. Full interactive docs are at `/api/v1/docs`.
 
 ---
 
-## Deployment
+## ☁️ Deployment
 
 | Part | Platform |
 |---|---|
 | Frontend | Render **Static Site** (`npm run build`, publish `dist/`) |
-| Backend | Render **Web Service** from `backend/Dockerfile` (single Uvicorn worker) |
+| Backend | Render **Web Service** from `backend/Dockerfile` |
 | Database | Supabase PostgreSQL |
 
-1. Create the Supabase project and copy its connection string.
+1. Create a Supabase project and copy its connection string.
 2. Deploy the backend with `DATABASE_URL`, `ADMIN_API_KEY`, `ENVIRONMENT=production` and, optionally, the AI keys.
 3. Deploy the frontend with `VITE_API_BASE_URL` pointing at the backend.
-4. Check that `/health` returns `"status": "healthy"` and `"cache": "memory"`.
+4. Check that `/health` returns `"status": "healthy"`.
 
-**Tips**
-- Put the backend in the same region as the database, so every uncached query is faster.
-- Render's free tier sleeps after about 15 minutes idle. An uptime pinger on `/health` avoids cold starts.
+> **Tip:** Put the backend in the same region as the database. Render's free tier sleeps after about 15 minutes idle, so an uptime pinger on `/health` avoids cold starts.
 
-A step-by-step guide is in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+The step-by-step guide is in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
 ---
 
-## Documentation
+## 📚 Documentation
 
 | Doc | Contents |
 |---|---|
