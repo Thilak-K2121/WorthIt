@@ -16,7 +16,8 @@ export default function ComparePage() {
   useEffect(() => {
     async function loadCatalog() {
       try {
-        const res = await api.getProducts({ page_size: 50 });
+        // Load the whole catalog (500 is the API maximum) so every phone can be compared
+        const res = await api.getProducts({ page_size: 500 });
         const items = res.items || [];
         setProducts(items);
 

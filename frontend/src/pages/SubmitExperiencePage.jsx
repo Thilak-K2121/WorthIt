@@ -18,18 +18,12 @@ export default function SubmitExperiencePage() {
   useEffect(() => {
     async function loadProducts() {
       try {
-        const res = await api.getProducts({ page_size: 50 });
-        let allItems = res.items || [];
-        if (requestedBrand && !allItems.some(p => p.brand.toLowerCase() === requestedBrand.toLowerCase())) {
-          try {
-            const brandRes = await api.getProducts({ brand: requestedBrand, page_size: 50 });
-            if (brandRes?.items?.length) {
-              allItems = [...brandRes.items, ...allItems];
-            }
-          } catch (e) {
-            console.warn('Brand specific load failed:', e);
-          }
-        }
+        // Load the whole catalog (500 is the API maximum), so every phone, including
+        // newly added ones, appears in the "Which smartphone do you own?" dropdown.
+        const res = await api.getProducts({ page_size: 500 });
+        const allItems = [...(res.items || [])].sort(
+          (a, b) => a.brand.localeCompare(b.brand) || a.model_name.localeCompare(b.model_name)
+        );
         setProducts(allItems);
       } catch (err) {
         console.error('Failed to load products for submission:', err);
