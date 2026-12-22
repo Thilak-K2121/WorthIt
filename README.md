@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📱 WorthIt
+# WorthIt
 
 ### Long-term smartphone ownership intelligence
 
@@ -20,37 +20,37 @@
 
 ---
 
-## 📖 Contents
+## Contents
 
-- [Why WorthIt](#-why-worthit)
-- [Features](#-features)
-- [Architecture](#-architecture)
-- [AI Discovery Pipeline](#-ai-discovery-pipeline)
-- [Response Caching](#-response-caching)
-- [Tech Stack](#-tech-stack)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Environment Variables](#-environment-variables)
-- [API Overview](#-api-overview)
-- [Deployment](#-deployment)
-- [Documentation](#-documentation)
+- [Why WorthIt](#why-worthit)
+- [Features](#features)
+- [Architecture](#architecture)
+- [AI Discovery Pipeline](#ai-discovery-pipeline)
+- [Response Caching](#response-caching)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Environment Variables](#environment-variables)
+- [API Overview](#api-overview)
+- [Deployment](#deployment)
+- [Documentation](#documentation)
 
 ---
 
-## 💡 Why WorthIt
+## Why WorthIt
 
 Most reviews are written in the first week, when every phone is fast and every battery is healthy. What buyers really want to know is:
 
-- 🔋 Does the battery fall apart after a year?
-- 🐞 Did updates make it slower or buggier?
-- 🔧 What does a screen or battery repair really cost?
-- 🔁 Would owners buy it again, knowing what they know now?
+- Does the battery fall apart after a year?
+- Did updates make it slower or buggier?
+- What does a screen or battery repair really cost?
+- Would owners buy it again, knowing what they know now?
 
 WorthIt collects **longitudinal** reviews: the same owner reports at 3, 6, 12 and 24 months. Every score shows its sample size and a confidence tier, so one early review can't pass for a verdict.
 
 ---
 
-## ✨ Features
+## Features
 
 ### For buyers
 - **Catalog** of 90+ phones across 16 brands, with search, brand filters and sorting by satisfaction or number of long-term owners.
@@ -71,7 +71,7 @@ WorthIt collects **longitudinal** reviews: the same owner reports at 3, 6, 12 an
 
 ---
 
-## 🏗 Architecture
+## Architecture
 
 <p align="center">
   <img src="docs/images/architecture.svg" alt="WorthIt system architecture" width="850">
@@ -87,7 +87,7 @@ Not sure which backend file a page uses? See [docs/frontend-backend-map.md](docs
 
 ---
 
-## 🤖 AI Discovery Pipeline
+## AI Discovery Pipeline
 
 New phones reach the catalog through a staged ETL pipeline in `backend/app/pipeline/`.
 
@@ -101,31 +101,13 @@ New phones reach the catalog through a staged ETL pipeline in `backend/app/pipel
 
 ---
 
-## ⚡ Response Caching
+## Response Caching
 
 Read-heavy endpoints use a read-through cache that stores the **final JSON bytes**. A hit skips SQL, ORM work and serialization.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant API as FastAPI
-    participant K as Cache
-    participant DB as PostgreSQL
-
-    C->>API: GET /products/{id}/insights
-    API->>K: get(key)
-    alt hit
-        K-->>API: JSON bytes
-        API-->>C: 200 · X-Cache: HIT
-    else miss
-        API->>DB: SQL aggregations
-        DB-->>API: rows
-        API->>K: set(key, JSON, TTL)
-        API-->>C: 200 · X-Cache: MISS
-    end
-    C->>API: POST /ownerships (any write)
-    API->>K: invalidate all
-```
+<p align="center">
+  <img src="docs/images/caching.svg" alt="Read-through response cache flow" width="760">
+</p>
 
 | Mechanism | Purpose |
 |---|---|
@@ -138,7 +120,7 @@ sequenceDiagram
 
 ---
 
-## 🧰 Tech Stack
+## Tech Stack
 
 | Layer | Technologies |
 |---|---|
@@ -151,7 +133,7 @@ sequenceDiagram
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 WorthIt/
@@ -184,7 +166,7 @@ WorthIt/
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 **Prerequisites:** Python 3.12+ and Node.js 18+. Docker and a PostgreSQL database are optional: without a database, the backend uses SQLite.
 
@@ -226,7 +208,7 @@ docker compose up --build
 
 ---
 
-## 🔐 Environment Variables
+## Environment Variables
 
 **Backend** (`backend/.env`)
 
@@ -253,34 +235,32 @@ docker compose up --build
 
 ---
 
-## 🔌 API Overview
+## API Overview
 
 Base path: `/api/v1`. Interactive docs are at `/api/v1/docs`.
 
-| Method | Route | Description | Cached |
-|---|---|---|:-:|
-| GET | `/products` | Catalog with search, brand filter, sorting, pagination | ✓ |
-| GET | `/products/brands` | Distinct brands | ✓ |
-| GET | `/products/{id}` | Phone details and variants | ✓ |
-| GET | `/products/{id}/insights` | Scores, confidence, issues, repairs, price paid | ✓ |
-| GET | `/products/{id}/experiences` | Owner reviews, filterable by months owned | ✓ |
-| GET | `/products/compare?product_a=&product_b=` | Side-by-side comparison | ✓ |
-| POST | `/ownerships` | Register ownership with a first review | |
-| POST | `/ownerships/{id}/reports` | Add a follow-up review | |
-| POST | `/product-suggestions` | Suggest a missing phone | |
-| POST | `/product-suggestions/{id}/review` | 🔒 Approve (with edits), reject or mark duplicate | |
-| POST | `/discovery/run` | 🔒 Run the AI discovery pipeline | |
-| GET | `/discovery/runs` · `/discovery/runs/{id}` | Discovery run history and details | |
-| POST | `/admin/products` | 🔒 Add a phone | |
-| PATCH | `/admin/products/{id}` | 🔒 Rename a phone | |
-| DELETE | `/admin/products/{id}` | 🔒 Delete a phone | |
-| GET / POST | `/admin/cache/stats` · `/admin/cache/flush` | 🔒 Cache stats / flush | |
-
-🔒 = admin only.
+| Method | Route | Description | Cached | Admin |
+|---|---|---|:-:|:-:|
+| GET | `/products` | Catalog with search, brand filter, sorting, pagination | ✓ |  |
+| GET | `/products/brands` | Distinct brands | ✓ |  |
+| GET | `/products/{id}` | Phone details and variants | ✓ |  |
+| GET | `/products/{id}/insights` | Scores, confidence, issues, repairs, price paid | ✓ |  |
+| GET | `/products/{id}/experiences` | Owner reviews, filterable by months owned | ✓ |  |
+| GET | `/products/compare?product_a=&product_b=` | Side-by-side comparison | ✓ |  |
+| POST | `/ownerships` | Register ownership with a first review | |  |
+| POST | `/ownerships/{id}/reports` | Add a follow-up review | |  |
+| POST | `/product-suggestions` | Suggest a missing phone | |  |
+| POST | `/product-suggestions/{id}/review` | Approve (with edits), reject or mark duplicate | | ✓ |
+| POST | `/discovery/run` | Run the AI discovery pipeline | | ✓ |
+| GET | `/discovery/runs` · `/discovery/runs/{id}` | Discovery run history and details | |  |
+| POST | `/admin/products` | Add a phone | | ✓ |
+| PATCH | `/admin/products/{id}` | Rename a phone | | ✓ |
+| DELETE | `/admin/products/{id}` | Delete a phone | | ✓ |
+| GET / POST | `/admin/cache/stats` · `/admin/cache/flush` | Cache stats / flush | | ✓ |
 
 ---
 
-## ☁️ Deployment
+## Deployment
 
 | Part | Platform |
 |---|---|
@@ -299,7 +279,7 @@ The step-by-step guide is in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 | Doc | Contents |
 |---|---|
